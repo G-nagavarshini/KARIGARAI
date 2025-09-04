@@ -1,0 +1,175 @@
+const LANGS = { en: { label: "English" }, hi: { label: "हिन्दी" }, ta: { label: "தமிழ்" }, te: { label: "తెలుగు" }, };
+
+const CRAFT_TAGS = [ "Pottery", "Handloom Weaving", "Wood Carving", "Madhubani Painting", "Warli Art", "Metalwork", "Block Printing" ];
+
+const LEVELS = ["Beginner", "Intermediate", "Expert", "Master"];
+
+function currencyINR(n) { try { return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(n || 0); } catch { return ₹${n}; } }
+
+// ---------------------------------------------- // Mock “AI” helpers (replace with real APIs later) // ---------------------------------------------- function mockDetectCraftFromImages(files) { // Very naive: infer craft using filename keywords + count const nameBank = Array.from(files || []).map(f => f.name.toLowerCase()).join(" "); let craft = "Handloom Weaving"; if (/(pot|clay|ceramic)/.test(nameBank)) craft = "Pottery"; if (/(wood|carv)/.test(nameBank)) craft = "Wood Carving"; if (/(print|block)/.test(nameBank)) craft = "Block Printing"; if (/(paint|madhubani|warli)/.test(nameBank)) craft = /(madhubani|warli)/.test(nameBank) ? (nameBank.includes("madhubani") ? "Madhubani Painting" : "Warli Art") : "Painting";
+
+const skillIndex = Math.min(LEVELS.length - 1, Math.floor((files?.length || 1) / 2)); const level = LEVELS[Math.max(0, skillIndex)]; return { craft, level, confidence: Math.min(0.9, 0.4 + (files?.length || 1) * 0.1) }; }
+
+function mockSuggestPrice({ craft, size, materialQuality, laborHours }) { // Heuristic: base by craft + size + materials + hours const baseMap = { "Pottery": 350, "Handloom Weaving": 900, "Wood Carving": 1200, "Madhubani Painting": 800, "Warli Art": 600, "Block Printing": 500, "Metalwork": 1500, "Painting": 700 }; const base = baseMap[craft] || 500; const sizeFactor = { small: 1, medium: 1.5, large: 2 }[size || "medium"]; const materialFactor = { low: 0.9, standard: 1, premium: 1.3 }[materialQuality || "standard"]; const labor = Math.max(1, Number(laborHours || 3)); const price = Math.round(base * sizeFactor * materialFactor + labor * 120); return { price, breakdown: { base, sizeFactor, materialFactor, labor } }; }
+
+function mockGenerateDescription({ craft, materials, story, audience }) { const templates = { Pottery: Handcrafted ${materials || "clay"} piece shaped with care and balanced proportions. ${story || "Inspired by everyday Indian homes"}. Durable, functional, and designed for ${audience || "modern living"}., "Handloom Weaving": Authentic handloom textile woven on traditional looms. ${story || "Each thread carries heritage"}. Soft feel, natural drape, and elegant motifs for ${audience || "festive and daily wear"}., "Wood Carving": Intricately carved from seasoned wood, highlighting grain and depth. ${story || "Motifs draw from folk traditions"}. Finished smoothly for ${audience || "home decor"}., }; return templates[craft] || ${craft}: Handmade original crafted with care. ${story || "Rooted in tradition"}. Perfect for ${audience || "gifting"}.; }
+
+function mockTranslate(text, to) { if (!text) return ""; if (to === "hi") return text .replaceAll("Handcrafted", "हैंडक्राफ्टेड") .replaceAll("Authentic", "असली") .replaceAll("Handloom", "हैंडलूम"); if (to === "ta") return 【தமிழ்】 ${text}; if (to === "te") return 【తెలుగు】 ${text}; return text; // en }
+
+function downloadFile(filename, content, type = "text/html") { const blob = new Blob([content], { type }); const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = filename; a.click(); URL.revokeObjectURL(url); }
+
+export default function App() { const [lang, setLang] = useState("en"); const [files, setFiles] = useState([]); const [craft, setCraft] = useState(""); const [level, setLevel] = useState(LEVELS[1]); const [confidence, setConfidence] = useState(0); const [materials, setMaterials] = useState(""); const [size, setSize] = useState("medium"); const [materialQuality, setMaterialQuality] = useState("standard"); const [laborHours, setLaborHours] = useState(3); const [desc, setDesc] = useState(""); const [story, setStory] = useState(""); const [audience, setAudience] = useState("home & lifestyle"); const [workshops, setWorkshops] = useState([]);
+
+const fileInputRef = useRef(null);
+
+const detection = useMemo(() => (craft ? { craft, level, confidence } : null), [craft, level, confidence]); const priceSuggestion = useMemo(() => mockSuggestPrice({ craft: craft || "Handloom Weaving", size, materialQuality, laborHours }), [craft, size, materialQuality, laborHours]);
+
+const translated = useMemo(() => ({ title: mockTranslate(${craft || "Your Craft"} – ${level} (${Math.round(confidence * 100)}% conf.), lang), desc: mockTranslate(desc || "", lang), workshopTitle: mockTranslate("Workshops & Training", lang), }), [lang, craft, level, confidence, desc]);
+
+function onUpload(e) { const fs = Array.from(e.target.files || []); setFiles(fs); const { craft: c, level: l, confidence: conf } = mockDetectCraftFromImages(fs); setCraft(c); setLevel(l); setConfidence(conf); }
+
+function addWorkshop() { setWorkshops(w => [...w, { id: crypto.randomUUID(), title: ${craft || "Craft"} Basics", +  Live Session, seats: 10, price: Math.max(300, Math.round(priceSuggestion.price * 0.25)), date: new Date(Date.now() + 7243600*1000).toISOString().slice(0,10) }]); }
+
+function removeWorkshop(id) { setWorkshops(ws => ws.filter(w => w.id !== id)); }
+
+function exportPortfolio() { const gallery = files.map(f => <div style="width:160px;height:160px;object-fit:cover;border-radius:12px;border:1px solid #eee;display:flex;align-items:center;justify-content:center;overflow:hidden;margin:6px;">${f.name}</div>).join(""); const ws = workshops.map(w => <li><strong>${w.title}</strong> — ${w.date} — Seats: ${w.seats} — Fee: ${currencyINR(w.price)}</li>).join(""); const html = <!doctype html><html><head><meta charset='utf-8'><title>${craft} – Portfolio</title></head><body style='font-family:system-ui,Segoe UI,Roboto,Arial;padding:24px;line-height:1.45;'> <h1>${craft || "Your Craft"} (${level})</h1> <p><em>Suggested Price:</em> ${currencyINR(priceSuggestion.price)}</p> <p>${desc}</p> <h3>Gallery</h3> <div style='display:flex;flex-wrap:wrap'>${gallery || "No files embedded in this HTML demo."}</div> <h3>Workshops</h3> <ul>${ws || "<em>No workshops yet</em>"}</ul> <hr/><small>Generated via KarigarAI demo.</small> </body></html>; downloadFile(${(craft || "karigar").toLowerCase().replace(/\s+/g,'-')}-portfolio.html, html, "text/html;charset=utf-8"); }
+
+return ( <div className="min-h-screen bg-gradient-to-b from-white to-slate-50 text-slate-900"> {/* Header */} <header className="sticky top-0 z-10 backdrop-blur bg-white/70 border-b"> <div className="max-w-6xl mx-auto px-4 py-3 flex items-center gap-3"> <Sparkles className="w-6 h-6" /> <h1 className="text-xl font-semibold">KarigarAI</h1> <div className="ml-auto flex items-center gap-3"> <Languages className="w-5 h-5" /> <select value={lang} onChange={e=>setLang(e.target.value)} className="px-2 py-1 rounded-xl border"> {Object.entries(LANGS).map(([k, v]) => ( <option key={k} value={k}>{v.label}</option> ))} </select> </div> </div> </header>
+
+<main className="max-w-6xl mx-auto px-4 py-8 grid md:grid-cols-5 gap-6">
+    {/* Left column: Inputs */}
+    <section className="md:col-span-2 space-y-6">
+      <motion.div initial={{opacity:0,y:10}} animate={{opacity:1,y:0}} className="p-4 rounded-2xl shadow-sm bg-white border">
+        <h2 className="text-lg font-semibold flex items-center gap-2"><Upload className="w-5 h-5"/> Upload Work Samples</h2>
+        <p className="text-sm text-slate-600">Photos/videos help detect your craft & level.</p>
+        <div className="mt-3">
+          <input ref={fileInputRef} type="file" multiple accept="image/,video/" onChange={onUpload} className="block w-full text-sm"/>
+          {!!files.length && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {files.map((f, i) => (
+                <div key={i} className="text-xs px-2 py-1 rounded-full border bg-slate-50">{f.name}</div>
+              ))}
+            </div>
+          )}
+        </div>
+      </motion.div>
+
+      <motion.div initial={{opacity:0,y:10}} animate={{opacity:1,y:0}} className="p-4 rounded-2xl shadow-sm bg-white border space-y-3">
+        <h2 className="text-lg font-semibold flex items-center gap-2"><Wand2 className="w-5 h-5"/> Detect Craft</h2>
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <label className="text-xs text-slate-500">Craft</label>
+            <select value={craft} onChange={e=>setCraft(e.target.value)} className="w-full px-3 py-2 rounded-xl border">
+              <option value="">Auto-detected / choose…</option>
+              {CRAFT_TAGS.map(c => <option key={c} value={c}>{c}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="text-xs text-slate-500">Skill Level</label>
+            <select value={level} onChange={e=>setLevel(e.target.value)} className="w-full px-3 py-2 rounded-xl border">
+              {LEVELS.map(l => <option key={l} value={l}>{l}</option>)}
+            </select>
+          </div>
+        </div>
+        <div className="text-sm text-slate-600">Confidence: <span className="font-medium">{Math.round(confidence*100)}%</span></div>
+      </motion.div>
+
+      <motion.div initial={{opacity:0,y:10}} animate={{opacity:1,y:0}} className="p-4 rounded-2xl shadow-sm bg-white border space-y-3">
+        <h2 className="text-lg font-semibold flex items-center gap-2"><IndianRupee className="w-5 h-5"/> Smart Pricing</h2>
+        <div className="grid grid-cols-3 gap-2">
+          <div>
+            <label className="text-xs text-slate-500">Size</label>
+            <select value={size} onChange={e=>setSize(e.target.value)} className="w-full px-3 py-2 rounded-xl border">
+              <option value="small">Small</option>
+              <option value="medium">Medium</option>
+              <option value="large">Large</option>
+            </select>
+          </div>
+          <div>
+            <label className="text-xs text-slate-500">Material Quality</label>
+            <select value={materialQuality} onChange={e=>setMaterialQuality(e.target.value)} className="w-full px-3 py-2 rounded-xl border">
+              <option value="low">Low</option>
+              <option value="standard">Standard</option>
+              <option value="premium">Premium</option>
+            </select>
+          </div>
+          <div>
+            <label className="text-xs text-slate-500">Labor Hours</label>
+            <input type="number" value={laborHours} min={1} onChange={e=>setLaborHours(e.target.value)} className="w-full px-3 py-2 rounded-xl border"/>
+          </div>
+        </div>
+        <div className="text-sm">Suggested Price: <span className="font-semibold">{currencyINR(priceSuggestion.price)}</span></div>
+        <div className="text-xs text-slate-500">(Base {currencyINR(priceSuggestion.breakdown.base)} × size {priceSuggestion.breakdown.sizeFactor} × material {priceSuggestion.breakdown.materialFactor} + labor {priceSuggestion.breakdown.labor}h)</div>
+      </motion.div>
+    </section>
+
+    {/* Right column: Output */}
+    <section className="md:col-span-3 space-y-6">
+      <motion.div initial={{opacity:0,y:10}} animate={{opacity:1,y:0}} className="p-4 rounded-2xl shadow-sm bg-white border">
+        <h2 className="text-lg font-semibold flex items-center gap-2"><Globe2 className="w-5 h-5"/> Listing & Translation</h2>
+
+        <div className="grid md:grid-cols-2 gap-3 mt-2">
+          <div className="space-y-2">
+            <label className="text-xs text-slate-500">Materials</label>
+            <input value={materials} onChange={e=>setMaterials(e.target.value)} placeholder="eg. red clay, natural dye" className="w-full px-3 py-2 rounded-xl border"/>
+            <label className="text-xs text-slate-500">Your Story</label>
+            <textarea value={story} onChange={e=>setStory(e.target.value)} rows={3} placeholder="What inspires this craft?" className="w-full px-3 py-2 rounded-2xl border"/>
+            <label className="text-xs text-slate-500">Audience</label>
+            <input value={audience} onChange={e=>setAudience(e.target.value)} placeholder="home decor buyers, students…" className="w-full px-3 py-2 rounded-xl border"/>
+            <button onClick={()=> setDesc(mockGenerateDescription({ craft: craft || "Handloom Weaving", materials, story, audience }))} className="mt-2 inline-flex items-center gap-2 px-3 py-2 rounded-2xl border bg-slate-900 text-white"><Sparkles className="w-4 h-4"/> Generate Description</button>
+          </div>
+          <div>
+            <div className="p-3 rounded-2xl border bg-slate-50">
+              <div className="text-sm font-semibold mb-1">{translated.title}</div>
+              <div className="text-sm whitespace-pre-wrap">{translated.desc || "Your description will appear here."}</div>
+            </div>
+          </div>
+        </div>
+      </motion.div>
+
+      <motion.div initial={{opacity:0,y:10}} animate={{opacity:1,y:0}} className="p-4 rounded-2xl shadow-sm bg-white border">
+        <h2 className="text-lg font-semibold flex items-center gap-2"><GraduationCap className="w-5 h-5"/> Workshops & Training</h2>
+        <div className="flex flex-wrap gap-2 mb-3">
+          <button onClick={addWorkshop} className="inline-flex items-center gap-2 px-3 py-2 rounded-2xl border bg-white hover:bg-slate-50"><PlusCircle className="w-4 h-4"/> Add Workshop</button>
+          <button onClick={exportPortfolio} className="inline-flex items-center gap-2 px-3 py-2 rounded-2xl border bg-white hover:bg-slate-50"><Download className="w-4 h-4"/> Export Portfolio</button>
+          <a href="#" onClick={(e)=>{e.preventDefault();navigator.share?.({title:"KarigarAI", text:"Check out my craft portfolio", url:location.href});}} className="inline-flex items-center gap-2 px-3 py-2 rounded-2xl border bg-white hover:bg-slate-50"><Share2 className="w-4 h-4"/> Share</a>
+        </div>
+
+        {!workshops.length && (
+          <p className="text-sm text-slate-600">No workshops yet. Click <em>Add Workshop</em> to create one.</p>
+        )}
+
+        <div className="grid md:grid-cols-2 gap-3">
+          {workshops.map(w => (
+            <div key={w.id} className="p-3 rounded-2xl border bg-slate-50">
+              <div className="flex items-start gap-2">
+                <input className="w-full px-3 py-2 rounded-xl border" value={w.title} onChange={e=>setWorkshops(ws=>ws.map(x=>x.id===w.id?{...x,title:e.target.value}:x))}/>
+                <button onClick={()=>removeWorkshop(w.id)} className="p-2 rounded-xl border bg-white"><X className="w-4 h-4"/></button>
+              </div>
+              <div className="grid grid-cols-3 gap-2 mt-2 text-sm">
+                <div>
+                  <label className="text-xs text-slate-500">Date</label>
+                  <input type="date" className="w-full px-2 py-1 rounded-xl border" value={w.date} onChange={e=>setWorkshops(ws=>ws.map(x=>x.id===w.id?{...x,date:e.target.value}:x))}/>
+                </div>
+                <div>
+                  <label className="text-xs text-slate-500">Seats</label>
+                  <input type="number" min={1} className="w-full px-2 py-1 rounded-xl border" value={w.seats} onChange={e=>setWorkshops(ws=>ws.map(x=>x.id===w.id?{...x,seats:Number(e.target.value)}:x))}/>
+                </div>
+                <div>
+                  <label className="text-xs text-slate-500">Fee (₹)</label>
+                  <input type="number" min={0} className="w-full px-2 py-1 rounded-xl border" value={w.price} onChange={e=>setWorkshops(ws=>ws.map(x=>x.id===w.id?{...x,price:Number(e.target.value)}:x))}/>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </motion.div>
+    </section>
+  </main>
+
+  <footer className="max-w-6xl mx-auto px-4 py-8 text-xs text-slate-500">
+    <p>© {new Date().getFullYear()} KarigarAI demo — Replace mock logic with your APIs (skill detection, pricing, translation) when ready.</p>
+  </footer>
+</div>
+
+); }
